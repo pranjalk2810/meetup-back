@@ -1,0 +1,341 @@
+const express = require ('express');
+const mysql = require('mysql2');
+const jwt = require('jsonwebtoken');
+
+const app = express();
+app.use(express.json());
+
+const SECRET_KEY = 'mysecretkey';
+
+
+const db = mysql.createConnection({
+    host: 'localhost',
+    user:   'root',
+    password: 'root@123',
+    database: 'meetup_db'
+});
+
+db.connect((err) => {
+    if (err) {
+        console.error('Error connecting to database:', err);
+    }
+    else {
+        console.log('Connected to database');
+    }
+});
+
+//////////////////////////////////////////////////////
+//JWT AUTH MIDDLEWARE
+function authenticateToken(req, res, next) {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1]; 
+    if (!token) {
+    return res.status(401).json({
+      message: "Token required"
+    });
+  }
+  jwt.verify(token, SECRET_KEY, (err, user) => {
+    if (err) {
+      return res.status(403).json({
+        message: "Invalid token"
+      });
+    }
+    req.user = user;
+    next();
+  });
+}
+
+//////////////////////////////////////////////////////
+//USER SIGNUP = POST
+
+app.post('/signup', (req, res) => {
+
+  const { full_name, email, pwd_hash , ph_number} = req.body;
+
+  if (!full_name || !email || !pwd_hash|| !ph_number ) {
+    return res.status(400).json({
+      message: "All fields required"
+    });
+  }
+
+  const checkSql = "SELECT * FROM users WHERE email=?";
+
+  db.query(checkSql, [email], (err, result) => {
+
+    if (err) {
+      return res.status(500).json({
+        error: err.message
+      });
+    }
+
+    if (result.length > 0) {
+      return res.status(400).json({
+        message: "Email already exists"
+      });
+    }
+
+    const insertSql =
+      "INSERT INTO users (full_name, email, pwd_hash, ph_number) VALUES (?, ?, ?, ?)";
+
+    db.execute(
+      insertSql,
+      [full_name, email, pwd_hash, ph_number],
+      (err, result) => {
+
+        if (err) {
+          return res.status(500).json({
+            error: err.message
+          });
+        }
+
+        res.json({
+          message: "Signup successful",
+          userId: result.insertId
+        });
+      }
+    );
+  });
+});
+
+
+
+//////////////////////////////////////////////////////
+// 2) USER LOGIN =  POST
+
+app.post('/login', (req, res) => {
+
+  const { email, pwd_hash } = req.body;
+
+  if (!email || !pwd_hash) {
+    return res.status(400).json({
+      message: "Email and pwd_hash required"
+    });
+  }
+
+  const sql = "SELECT * FROM users WHERE email=?";
+
+  db.query(sql, [email], (err, result) => {
+
+    if (err) {
+      return res.status(500).json({
+        error: err.message
+      });
+    }
+
+    if (result.length === 0) {
+      return res.status(401).json({
+        message: "User not found"
+      });
+    }
+
+    const user = result[0];
+
+    if (user.pwd_hash !== pwd_hash) {
+      return res.status(401).json({
+        message: "Invalid password"
+      });
+    }
+
+    // CREATE JWT TOKEN
+    const token = jwt.sign(
+      {
+        id: user.user_id,
+        email: user.email
+      },
+      SECRET_KEY,
+      {
+        expiresIn: '1h'
+      }
+    );
+
+    res.json({
+      message: "Login successful",
+      token: token
+    });
+  });
+});
+
+//////////////////////////////////////////////////////
+// 3) CREATE MEETUP = POST
+app.post('/create-meetup', authenticateToken, (req, res) => {
+
+  const {
+    title,
+    description,
+    location,
+    meetup_start_date,
+    meetup_end_date,
+    meetup_type,
+    category,
+    max_members
+  } = req.body;
+
+  const created_by = req.user.id;
+
+  const sql = `
+    INSERT INTO meetups
+    (
+      created_by,
+      title,
+      description,
+      location,
+      meetup_start_date,
+      meetup_end_date,
+      meetup_type,
+      category,
+      max_members
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+
+  db.execute(
+    sql,
+    [
+      created_by,
+      title,
+      description,
+      location,
+      meetup_start_date,
+      meetup_end_date,
+      meetup_type,
+      category,
+      max_members
+    ],
+    (err, result) => {
+
+      if (err) {
+        return res.status(500).json({
+          error: err.message
+        });
+      }
+
+      res.json({
+        message: "Meetup created successfully",
+        meetup_id: result.insertId
+      });
+    }
+  );
+});
+//////////////////////////////////////////////////////
+// 4) SUBSCRIBE TO MEETUP (FREE) = POST
+
+app.post('/subscribe-meetup', authenticateToken, (req, res) => {
+
+  const { meetup_id } = req.body;
+
+  const user_id = req.user.id;
+
+  if (!meetup_id) {
+    return res.status(400).json({
+      message: "Meetup ID required"
+    });
+  }
+
+  // CHECK IF ALREADY SUBSCRIBED
+  const checkSql = `
+    SELECT * FROM meetup_subscriptions
+    WHERE meetup_id=? AND user_id=?
+  `;
+
+  db.query(checkSql, [meetup_id, user_id], (err, result) => {
+
+    if (err) {
+      return res.status(500).json({
+        error: err.message
+      });
+    }
+
+    if (result.length > 0) {
+      return res.status(400).json({
+        message: "Already subscribed"
+      });
+    }
+
+    const insertSql = `
+      INSERT INTO meetup_subscriptions
+      (meetup_id, user_id)
+      VALUES (?, ?)
+    `;
+
+    db.execute(
+      insertSql,
+      [meetup_id, user_id],
+      (err, result) => {
+
+        if (err) {
+          return res.status(500).json({
+            error: err.message
+          });
+        }
+
+        res.json({
+          message: "Subscribed successfully"
+        });
+      }
+    );
+  });
+});
+
+//////////////////////////////////////////////////////
+// 5) SHOW LIST OF SUBSCRIBERS OF A MEETUP = GET
+
+app.get('/meetup-subscribers/:meetup_id', authenticateToken, (req, res) => {
+
+  const meetup_id = req.params.meetup_id;
+
+  const sql = `
+    SELECT users.user_id, users.full_name, users.email, users.ph_number
+    FROM meetup_subscriptions
+    JOIN users
+    ON meetup_subscriptions.user_id = users.user_id
+    WHERE meetup_subscriptions.meetup_id = ?
+  `;
+
+  db.query(sql, [meetup_id], (err, result) => {
+
+    if (err) {
+      return res.status(500).json({
+        error: err.message
+      });
+    }
+
+    res.json(result);
+  });
+});
+
+//////////////////////////////////////////////////////
+// OPTIONAL - SHOW ALL MEETUPS = GET
+
+app.get('/meetups', (req, res) => {
+
+  const sql = `
+    SELECT
+      meetups.meetup_id,
+      meetups.title,
+      meetups.description,
+      meetups.location,
+      meetups.meetup_start_date,
+      users.full_name AS created_by
+    FROM meetups
+    JOIN users
+    ON meetups.created_by = users.user_id
+  `;
+
+  db.query(sql, (err, result) => {
+
+    if (err) {
+      return res.status(500).json({
+        error: err.message
+      });
+    }
+
+    res.json(result);
+  });
+});
+
+//////////////////////////////////////////////////////
+// START SERVER
+
+app.listen(3000, () => {
+  console.log("Server running on port 3000");
+});
