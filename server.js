@@ -1,17 +1,22 @@
 const express = require ('express');
+
+//const path = require('path');
+
 const mysql = require('mysql2');
 const jwt = require('jsonwebtoken');
 
 const app = express();
 app.use(express.json());
 
+//app.use(express.static(path.join(__dirname, 'myproject/dist')));
+
 const SECRET_KEY = 'mysecretkey';
 
 
 const db = mysql.createConnection({
     host: 'localhost',
-    user:   'root',
-    password: 'root@123',
+    user:   'meetupuser',
+    password: 'meetup123',
     database: 'meetup_db'
 });
 
@@ -48,7 +53,7 @@ function authenticateToken(req, res, next) {
 //////////////////////////////////////////////////////
 //USER SIGNUP = POST
 
-app.post('/signup', (req, res) => {
+app.post('/api/signup', (req, res) => {
 
   const { full_name, email, pwd_hash , ph_number} = req.body;
 
@@ -102,7 +107,7 @@ app.post('/signup', (req, res) => {
 //////////////////////////////////////////////////////
 // 2) USER LOGIN =  POST
 
-app.post('/login', (req, res) => {
+app.post('/api/login', (req, res) => {
 
   const { email, pwd_hash } = req.body;
 
@@ -132,7 +137,7 @@ app.post('/login', (req, res) => {
 
     if (user.pwd_hash !== pwd_hash) {
       return res.status(401).json({
-        message: "Invalid password"
+        message: "Invalid credentials"
       });
     }
 
@@ -155,9 +160,10 @@ app.post('/login', (req, res) => {
   });
 });
 
+
 //////////////////////////////////////////////////////
 // 3) CREATE MEETUP = POST
-app.post('/create-meetup', authenticateToken, (req, res) => {
+app.post('/api/create-meetup', authenticateToken, (req, res) => {
 
   const {
     title,
@@ -216,10 +222,12 @@ app.post('/create-meetup', authenticateToken, (req, res) => {
     }
   );
 });
+
+
 //////////////////////////////////////////////////////
 // 4) SUBSCRIBE TO MEETUP (FREE) = POST
 
-app.post('/subscribe-meetup', authenticateToken, (req, res) => {
+app.post('/api/subscribe-meetup', authenticateToken, (req, res) => {
 
   const { meetup_id } = req.body;
 
@@ -276,10 +284,11 @@ app.post('/subscribe-meetup', authenticateToken, (req, res) => {
   });
 });
 
+
 //////////////////////////////////////////////////////
 // 5) SHOW LIST OF SUBSCRIBERS OF A MEETUP = GET
 
-app.get('/meetup-subscribers/:meetup_id', authenticateToken, (req, res) => {
+app.get('/api/meetup-subscribers/:meetup_id', authenticateToken, (req, res) => {
 
   const meetup_id = req.params.meetup_id;
 
@@ -303,34 +312,24 @@ app.get('/meetup-subscribers/:meetup_id', authenticateToken, (req, res) => {
   });
 });
 
-//////////////////////////////////////////////////////
-// OPTIONAL - SHOW ALL MEETUPS = GET
-
-app.get('/meetups', (req, res) => {
-
-  const sql = `
-    SELECT
-      meetups.meetup_id,
-      meetups.title,
-      meetups.description,
-      meetups.location,
-      meetups.meetup_start_date,
-      users.full_name AS created_by
-    FROM meetups
-    JOIN users
-    ON meetups.created_by = users.user_id
-  `;
-
-  db.query(sql, (err, result) => {
-
-    if (err) {
-      return res.status(500).json({
-        error: err.message
-      });
-    }
-
-    res.json(result);
+/////////////////////////////////////trial////////////
+app.get('/api/meetups', (req, res) => {
+  res.json({
+    message: "Meetups route working"
   });
+});
+
+/////////////trial react route
+/*app.get('/', (req, res) => {
+  res.sendFile(
+    path.join(__dirname, 'myproject/dist/index.html')
+  );
+});*/
+
+app.get("/", (req, res) => {
+
+    res.send("Backend is running");
+
 });
 
 //////////////////////////////////////////////////////
