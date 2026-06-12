@@ -1,6 +1,7 @@
 
 node_modules/
-myapp/node_modules/
+myapp/
+myproject/
 .env
 dist/
 build/

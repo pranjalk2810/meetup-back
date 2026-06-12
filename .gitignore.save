@@ -1,0 +1,8 @@
+
+node_modules/
+myapp/
+myapp/
+.env
+dist/
+build/
+*.log
